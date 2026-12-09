@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ali.sklad</title>
+  <!-- Библиотека сканера штрих-кодов / QR / IMEI -->
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    :root {
+      --bg: #090b10;
+      --card: #131720;
+      --card-2: #1a202c;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --border: #262e3d;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --gold: #eab308;
+      --green: #22c55e;
+      --red: #ef4444;
+    }
+
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 12px; padding-bottom: 36px; overflow-x: hidden; }
+    .container { max-width: 1260px; margin: 0 auto; width: 100%; }
+
+    header {
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 10px; margin-bottom: 16px;
+      border-bottom: 1px solid var(--border); padding-bottom: 12px;
+    }
+    h1 { margin: 0; font-size: 1.25rem; display: flex; align-items: center; gap: 8px; line-height: 1.25; }
+
+    .header-btns { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
+    @media (min-width: 768px) {
+      h1 { font-size: 1.35rem; }
+      .header-btns { width: auto; }
+    }
+
+    .btn-outline {
+      background: var(--card); color: var(--text); border: 1px solid var(--border);
+      padding: 9px 12px; border-radius: 9px; cursor: pointer; font-weight: 600; font-size: 0.84rem;
+      transition: 0.15s; min-height: 38px; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      flex: 1 1 auto;
+    }
+    @media (min-width: 768px) {
+      .btn-outline { flex: 0 1 auto; }
+    }
+    .btn-outline:hover, .btn-outline:active { border-color: var(--accent); background: var(--card-2); }
+    .cloud-active, .folder-active { border-color: var(--green); color: var(--green); }
+
+    /* Статистика */
+    .stats {
+      display: grid; grid-template-columns: repeat(2, 1fr);
+      gap: 10px; margin-bottom: 16px;
+    }
+    @media (min-width: 640px) {
+      .stats { grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    }
+    .stat-box {
+      background: var(--card); border: 1px solid var(--border);
+      padding: 12px 14px; border-radius: 12px;
+    }
+    .stat-box span { color: var(--muted); font-size: 0.78rem; display: block; }
+    .stat-box strong { display: block; font-size: 1.2rem; margin-top: 4px; color: var(--accent); word-break: break-word; }
+    @media (min-width: 640px) {
+      .stat-box strong { font-size: 1.35rem; }
+    }
+    .stat-box.profit strong { color: var(--green); }
+
+    /* Основная сетка */
+    .grid { display: grid; grid-template-columns: 390px 1fr; gap: 16px; align-items: start; }
+    @media (max-width: 940px) { .grid { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 14px; margin-bottom: 16px;
+    }
+    @media (min-width: 640px) { .card { padding: 16px; } }
+    .card h2 { margin: 0 0 12px; font-size: 1.05rem; display: flex; justify-content: space-between; align-items: center; }
+
+    .field { margin-bottom: 11px; }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    @media (max-width: 480px) {
+      .row-2 { grid-template-columns: 1fr; gap: 0; }
+    }
+    label { display: block; font-size: 0.82rem; margin-bottom: 4px; color: var(--muted); }
+    /* font-size: 16px предотвращает авто-зум в iOS Safari */
+    input, select {
+      width: 100%; padding: 10px 12px; border-radius: 9px;
+      border: 1px solid var(--border); background: #090b10; color: var(--text); font-size: 16px;
+      min-height: 42px;
+    }
+    input:focus, select:focus { outline: none; border-color: var(--accent); }
+
+    /* Строка IMEI и сканера */
+    .imei-row { display: flex; gap: 8px; }
+    .btn-scan {
+      background: rgba(59, 130, 246, 0.16); color: var(--accent); border: 1px solid var(--accent);
+      border-radius: 9px; padding: 0 13px; cursor: pointer; font-weight: 700; white-space: nowrap;
+      min-height: 42px; font-size: 0.9rem;
+    }
+    .btn-scan:hover, .btn-scan:active { background: var(--accent); color: #fff; }
+
+    .imei-status {
+      font-size: 0.8rem; margin-top: 6px; padding: 7px 10px; border-radius: 8px; display: none; line-height: 1.35;
+    }
+    .imei-status.found { display: block; background: rgba(34, 197, 94, 0.14); color: var(--green); border: 1px solid rgba(34, 197, 94, 0.3); }
+    .imei-status.new { display: block; background: rgba(234, 179, 8, 0.14); color: var(--gold); border: 1px solid rgba(234, 179, 8, 0.3); }
+
+    /* Быстрый выбор памяти (GB) */
+    .gb-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+    .gb-chip {
+      background: var(--card-2); border: 1px solid var(--border); color: var(--text);
+      padding: 6px 10px; border-radius: 7px; font-size: 0.78rem; cursor: pointer; user-select: none;
+    }
+    .gb-chip:hover, .gb-chip:active { border-color: var(--accent); color: var(--accent); }
+
+    #readerWrap {
+      display: none; margin-bottom: 12px; border: 1px solid var(--accent);
+      border-radius: 10px; overflow: hidden; background: #000;
+    }
+    #reader { width: 100%; }
+
+    .btn-submit {
+      width: 100%; padding: 12px; border: none; border-radius: 9px;
+      background: var(--accent); color: #fff; font-weight: 700; cursor: pointer; font-size: 1rem;
+      min-height: 44px;
+    }
+    .btn-submit:hover, .btn-submit:active { background: var(--accent-hover); }
+
+    /* Таблица */
+    .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    table { width: 100%; border-collapse: collapse; min-width: 580px; }
+    th, td { padding: 10px 8px; text-align: left; border-bottom: 1px solid var(--border); font-size: 0.86rem; }
+    th { color: var(--muted); font-size: 0.74rem; text-transform: uppercase; }
+
+    .badge { padding: 3px 8px; border-radius: 6px; font-size: 0.74rem; font-weight: 600; display: inline-block; white-space: nowrap; }
+    .in { background: rgba(34, 197, 94, 0.15); color: var(--green); }
+    .out { background: rgba(239, 68, 68, 0.15); color: var(--red); }
+    .gb-badge { background: rgba(59, 130, 246, 0.16); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.3); }
+
+    .thumb { width: 38px; height: 38px; border-radius: 7px; object-fit: cover; margin-right: 9px; flex-shrink: 0; }
+    .imei-text { font-family: monospace; font-size: 0.78rem; color: var(--gold); display: block; margin-top: 2px; }
+    .action-cell { white-space: nowrap; }
+    .btn-sell-quick {
+      background: rgba(34, 197, 94, 0.15); color: var(--green); border: 1px solid rgba(34, 197, 94, 0.35);
+      padding: 6px 10px; border-radius: 7px; cursor: pointer; font-size: 0.78rem; font-weight: 600; margin-right: 4px;
+    }
+    .btn-del {
+      background: rgba(239, 68, 68, 0.14); color: var(--red); border: none;
+      padding: 6px 9px; border-radius: 7px; cursor: pointer; font-size: 0.78rem;
+    }
+
+    /* Модальное окно */
+    .modal {
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.8);
+      align-items: center; justify-content: center; padding: 14px; z-index: 999;
+    }
+    .modal.open { display: flex; }
+    .modal-box {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      padding: 18px; max-width: 480px; width: 100%; max-height: 90vh; overflow-y: auto;
+    }
+    .path-badge {
+      display: inline-block; background: #090b10; border: 1px solid var(--border);
+      padding: 6px 9px; border-radius: 6px; font-family: monospace; font-size: 0.76rem;
+      color: var(--gold); margin: 6px 0 10px; word-break: break-all;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>ali sklad</h1>
+      <div class="header-btns">
+        <button class="btn-outline" id="folderBtn" onclick="connectProjectFolder()" title="Привязать папку D:\QR-Inventory-Tracking-Web-App-main">📁 Папка проекта</button>
+        <button class="btn-outline" id="cloudBtn" onclick="openCloudModal()">☁️ Облако (Локальный режим)</button>
+        <button class="btn-outline" onclick="exportJsonBackup()">💾 JSON Бэкап</button>
+        <button class="btn-outline" onclick="document.getElementById('importJsonInput').click()">📂 Импорт JSON</button>
+        <input type="file" id="importJsonInput" accept=".json" hidden onchange="importJsonBackup(event)" />
+       
+      </div>
+    </header>
+
+    <!-- Статистика -->
+    <div class="stats">
+      <div class="stat-box"><span>На складе</span><strong id="sInStock">0 шт.</strong></div>
+      <div class="stat-box"><span>Продано</span><strong id="sSold">0 шт.</strong></div>
+      <div class="stat-box"><span>Закупка склада</span><strong id="sStockValue">0</strong></div>
+      <div class="stat-box profit"><span>Чистая прибыль</span><strong id="sProfit">0</strong></div>
+    </div>
+
+    <div class="grid">
+      <!-- Форма ввода -->
+      <div class="card">
+        <h2>Приход / Продажа телефона</h2>
+
+        <!-- Окно сканера камеры -->
+        <div id="readerWrap">
+          <div id="reader"></div>
+          <button type="button" onclick="stopScanner()" style="width:100%;padding:10px;background:#ef4444;color:#fff;border:none;font-weight:700;cursor:pointer;font-size:0.95rem;">Закрыть камеру</button>
+        </div>
+
+        <form id="form">
+          <div class="field">
+            <label>Номер IMEI (15 цифр) *</label>
+            <div class="imei-row">
+              <input type="text" id="imei" inputmode="numeric" maxlength="17" placeholder="Сканируйте или введите IMEI..." required />
+              <button type="button" class="btn-scan" onclick="startScanner()">📷 Сканер</button>
+            </div>
+            <div id="imeiStatus" class="imei-status"></div>
+          </div>
+
+          <div class="field">
+            <label>Модель телефона *</label>
+            <input type="text" id="model" list="modelSuggestions" placeholder="Например: iPhone 15 Pro Max" required />
+            <datalist id="modelSuggestions">
+              <option value="iPhone 13">
+              <option value="iPhone 13 Pro">
+              <option value="iPhone 14 Pro">
+              <option value="iPhone 14 Pro Max">
+              <option value="iPhone 15">
+              <option value="iPhone 15 Pro">
+              <option value="iPhone 15 Pro Max">
+              <option value="iPhone 16 Pro">
+              <option value="iPhone 16 Pro Max">
+              <option value="iPhone 17 Pro">
+              <option value="iPhone 17 Pro Max">
+              <option value="Samsung Galaxy S23 Ultra">
+              <option value="Samsung Galaxy S24 Ultra">
+              <option value="Samsung Galaxy S25 Ultra">
+              <option value="Samsung Galaxy A55">
+              <option value="Redmi Note 13 Pro">
+              <option value="Redmi Note 14 Pro">
+              <option value="Poco X6 Pro">
+            </datalist>
+          </div>
+
+          <div class="row-2">
+            <div class="field">
+              <label>Память (GB) *</label>
+              <input type="text" id="storage" placeholder="256 GB" required />
+              <div class="gb-chips">
+                <span class="gb-chip" onclick="setGb('64 GB')">64GB</span>
+                <span class="gb-chip" onclick="setGb('128 GB')">128GB</span>
+                <span class="gb-chip" onclick="setGb('256 GB')">256GB</span>
+                <span class="gb-chip" onclick="setGb('512 GB')">512GB</span>
+                <span class="gb-chip" onclick="setGb('1 TB')">1TB</span>
+              </div>
+            </div>
+
+            <div class="field">
+              <label>Цвет / Состояние</label>
+              <input type="text" id="colorCond" placeholder="Natural Titanium / Новый" />
+            </div>
+          </div>
+
+          <div class="row-2">
+            <div class="field">
+              <label>Цена закупки *</label>
+              <input type="number" id="buyPrice" inputmode="decimal" min="0" step="any" placeholder="850" required />
+            </div>
+            <div class="field">
+              <label>Цена продажи *</label>
+              <input type="number" id="sellPrice" inputmode="decimal" min="0" step="any" placeholder="950" required />
+            </div>
+          </div>
+
+          <div class="row-2">
+            <div class="field">
+              <label>Тип операции</label>
+              <select id="type">
+                <option value="in">➕ Приход (На склад)</option>
+                <option value="out">➖ Расход (Продано)</option>
+              </select>
+            </div>
+            
+          </div>
+
+          <button type="submit" class="btn-submit" id="submitBtn">Сохранить</button>
+        </form>
+      </div>
+
+      <!-- Таблицы -->
+      <div>
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+            <h2 style="margin:0;">Телефоны на складе (IMEI)</h2>
+            <input type="search" id="search" placeholder="Поиск по IMEI, модели или GB..." style="max-width:100%; width:250px;" />
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Телефон / IMEI</th>
+                  <th>Память</th>
+                  <th>Закупка / Продажа</th>
+                  <th>Действие</th>
+                </tr>
+              </thead>
+              <tbody id="stockTable"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>История приходов, продаж и прибыли</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Дата</th>
+                  <th>Модель / GB / IMEI</th>
+                  <th>Операция</th>
+                  <th>Чистая прибыль</th>
+                </tr>
+              </thead>
+              <tbody id="logTable"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модальное окно Firebase -->
+  <div class="modal" id="cloudModal">
+    <div class="modal-box">
+      <h3 style="margin-top:0;">☁️ Облачная база Firebase</h3>
+      <p style="font-size:0.84rem; color:var(--muted);">
+        Папка проекта на ПК:
+        <span class="path-badge">D:\QR-Inventory-Tracking-Web-App-main</span><br>
+        На телефоне и Netlify используйте облачную базу Firebase или кнопки <strong>JSON Бэкап / Импорт JSON</strong>:
+      </p>
+      <div class="field">
+        <label>Firebase Database URL</label>
+        <input type="url" id="firebaseUrlInput" placeholder="https://ваш-проект.firebaseio.com" />
+      </div>
+      <div style="display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; margin-top:14px;">
+        <button type="button" class="btn-outline" onclick="disconnectCloud()">Локальный режим</button>
+        <button type="button" class="btn-outline" onclick="closeCloudModal()">Закрыть</button>
+        <button type="button" class="btn-submit" style="width:auto; padding:8px 16px;" onclick="saveCloudUrl()">Подключить</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const PROJECT_PATH_HINT = "D:\\QR-Inventory-Tracking-Web-App-main";
+    const DATA_FILENAME = "inventory-data.json";
+
+    let state = JSON.parse(localStorage.getItem("mobile_store_erp")) || {
+      projectPath: PROJECT_PATH_HINT,
+      devices: {},
+      tacCache: {},
+      logs: []
+    };
+
+    let firebaseUrl = localStorage.getItem("mobile_store_firebase_url") || "";
+    let html5QrCode = null;
+    let projectDirHandle = null;
+
+    // Скрываем кнопку прямой привязки папки на устройствах без поддержки File System Access API (например, смартфоны)
+    if (!("showDirectoryPicker" in window)) {
+      const fBtn = document.getElementById("folderBtn");
+      if (fBtn) fBtn.style.display = "none";
+    }
+
+    function formatNum(num) {
+      return Number(num || 0).toLocaleString("ru-RU");
+    }
+
+    function setGb(val) {
+      document.getElementById("storage").value = val;
+    }
+
+    // --- ПРИВЯЗКА ПАПКИ ПРОЕКТА (D:\QR-Inventory-Tracking-Web-App-main) ---
+    async function connectProjectFolder() {
+      if (!("showDirectoryPicker" in window)) return;
+
+      try {
+        projectDirHandle = await window.showDirectoryPicker({ mode: "readwrite" });
+        const folderBtn = document.getElementById("folderBtn");
+        folderBtn.textContent = `📁 ${projectDirHandle.name} ✓`;
+        folderBtn.classList.add("folder-active");
+
+        try {
+          const fileHandle = await projectDirHandle.getFileHandle(DATA_FILENAME, { create: false });
+          const file = await fileHandle.getFile();
+          const text = await file.text();
+          if (text.trim()) {
+            const fileData = JSON.parse(text);
+            if (fileData && (fileData.devices || fileData.logs)) {
+              state = {
+                projectPath: PROJECT_PATH_HINT,
+                devices: fileData.devices || {},
+                tacCache: fileData.tacCache || {},
+                logs: fileData.logs || []
+              };
+              localStorage.setItem("mobile_store_erp", JSON.stringify(state));
+              render();
+            }
+          }
+        } catch {
+          await writeToProjectFolder();
+        }
+      } catch (err) {
+        if (err.name !== "AbortError") {
+          alert("Не удалось открыть папку проекта: " + err.message);
+        }
+      }
+    }
+
+    async function writeToProjectFolder() {
+      if (!projectDirHandle) return;
+      try {
+        const fileHandle = await projectDirHandle.getFileHandle(DATA_FILENAME, { create: true });
+        const writable = await fileHandle.createWritable();
+        const payload = {
+          projectPath: PROJECT_PATH_HINT,
+          updatedAt: new Date().toISOString(),
+          devices: state.devices,
+          tacCache: state.tacCache,
+          logs: state.logs
+        };
+        await writable.write(JSON.stringify(payload, null, 2));
+        await writable.close();
+      } catch (err) {
+        console.error("Ошибка записи в папку проекта:", err);
+      }
+    }
+
+    // --- ЭКСПОРТ И ИМПОРТ JSON ---
+    function exportJsonBackup() {
+      const payload = {
+        projectPath: PROJECT_PATH_HINT,
+        exportedAt: new Date().toISOString(),
+        devices: state.devices,
+        tacCache: state.tacCache,
+        logs: state.logs
+      };
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }));
+      a.download = DATA_FILENAME;
+      a.click();
+    }
+
+    function importJsonBackup(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (!parsed || (!parsed.devices && !parsed.logs)) {
+            alert("Неверный формат файла JSON.");
+            return;
+          }
+          state = {
+            projectPath: PROJECT_PATH_HINT,
+            devices: parsed.devices || {},
+            tacCache: parsed.tacCache || {},
+            logs: parsed.logs || []
+          };
+          await syncAll();
+          render();
+          alert("База данных успешно загружена!");
+        } catch {
+          alert("Ошибка чтения JSON файла.");
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = "";
+    }
+
+    // --- ОБЩАЯ СИНХРОНИЗАЦИЯ ---
+    async function syncAll() {
+      state.projectPath = PROJECT_PATH_HINT;
+      localStorage.setItem("mobile_store_erp", JSON.stringify(state));
+      await writeToProjectFolder();
+
+      if (!firebaseUrl) return;
+      try {
+        const cleanUrl = firebaseUrl.replace(/\/$/, "");
+        await fetch(`${cleanUrl}/mobileStore.json`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(state)
+        });
+      } catch (err) {
+        console.error("Ошибка синхронизации с облаком:", err);
+      }
+    }
+
+    // --- АВТООПРЕДЕЛЕНИЕ И АВТОЗАПОЛНЕНИЕ ПО IMEI ---
+    function handleImeiLookup(rawImei) {
+      const imei = rawImei.replace(/\D/g, "");
+      document.getElementById("imei").value = imei;
+      const statusBox = document.getElementById("imeiStatus");
+
+      if (!imei) {
+        statusBox.className = "imei-status";
+        return;
+      }
+
+      const existing = state.devices[imei];
+      if (existing) {
+        document.getElementById("model").value = existing.model;
+        document.getElementById("storage").value = existing.storage;
+        document.getElementById("colorCond").value = existing.colorCond || "";
+        document.getElementById("buyPrice").value = existing.buyPrice;
+        document.getElementById("sellPrice").value = existing.sellPrice;
+
+        if (existing.status === "in") {
+          document.getElementById("type").value = "out";
+          statusBox.className = "imei-status found";
+          statusBox.innerHTML = `✅ <strong>Найдено на складе:</strong> ${existing.model} (${existing.storage}). Готово к продаже!`;
+        } else {
+          document.getElementById("type").value = "in";
+          statusBox.className = "imei-status new";
+          statusBox.innerHTML = `ℹ️ Этот аппарат уже продан (можно оформить обратный приход / trade-in).`;
+        }
+        return;
+      }
+
+      if (imei.length >= 8) {
+        const tac = imei.slice(0, 8);
+        if (state.tacCache[tac]) {
+          document.getElementById("model").value = state.tacCache[tac].model;
+          document.getElementById("storage").value = state.tacCache[tac].storage;
+          if (state.tacCache[tac].buyPrice) document.getElementById("buyPrice").value = state.tacCache[tac].buyPrice;
+          if (state.tacCache[tac].sellPrice) document.getElementById("sellPrice").value = state.tacCache[tac].sellPrice;
+
+          document.getElementById("type").value = "in";
+          statusBox.className = "imei-status found";
+          statusBox.innerHTML = `⚡ <strong>TAC-код IMEI распознан:</strong> ${state.tacCache[tac].model} (${state.tacCache[tac].storage}) подставлено автоматически.`;
+          return;
+        }
+      }
+
+      document.getElementById("type").value = "in";
+      statusBox.className = "imei-status new";
+      statusBox.innerHTML = `🆕 Новый IMEI (${imei.length}/15 цифр). Укажите модель и GB — в следующий раз подставится само.`;
+    }
+
+    document.getElementById("imei").addEventListener("input", (e) => {
+      handleImeiLookup(e.target.value);
+    });
+
+    // --- СКАНЕР IMEI ЧЕРЕЗ КАМЕРУ ---
+    function startScanner() {
+      const wrap = document.getElementById("readerWrap");
+      wrap.style.display = "block";
+      html5QrCode = new Html5Qrcode("reader");
+      html5QrCode.start(
+        { facingMode: "environment" },
+        { fps: 12, qrbox: { width: 240, height: 110 } },
+        (decodedText) => {
+          const match = decodedText.match(/\d{15}/);
+          const cleanCode = match ? match[0] : decodedText.replace(/\D/g, "");
+          handleImeiLookup(cleanCode);
+          stopScanner();
+        },
+        () => {}
+      ).catch(() => {
+        alert("Не удалось открыть камеру. Убедитесь, что сайт открыт по HTTPS (например, на Netlify) и разрешён доступ к камере.");
+        wrap.style.display = "none";
+      });
+    }
+
+    function stopScanner() {
+      const wrap = document.getElementById("readerWrap");
+      if (html5QrCode) {
+        html5QrCode.stop().then(() => {
+          html5QrCode.clear();
+          wrap.style.display = "none";
+        }).catch(() => { wrap.style.display = "none"; });
+      } else {
+        wrap.style.display = "none";
+      }
+    }
+
+    // --- ОБЛАЧНАЯ БАЗА (FIREBASE) ---
+    async function loadFromCloud() {
+      const btn = document.getElementById("cloudBtn");
+      if (!firebaseUrl) {
+        btn.textContent = "☁️ Облако (Локальный режим)";
+        btn.classList.remove("cloud-active");
+        render();
+        return;
+      }
+      btn.textContent = "☁️ Облако: Подключено ✓";
+      btn.classList.add("cloud-active");
+      try {
+        const cleanUrl = firebaseUrl.replace(/\/$/, "");
+        const res = await fetch(`${cleanUrl}/mobileStore.json`);
+        const cloudData = await res.json();
+        if (cloudData) {
+          state = {
+            projectPath: PROJECT_PATH_HINT,
+            devices: cloudData.devices || {},
+            tacCache: cloudData.tacCache || {},
+            logs: cloudData.logs || []
+          };
+          localStorage.setItem("mobile_store_erp", JSON.stringify(state));
+          await writeToProjectFolder();
+        } else {
+          await syncAll();
+        }
+      } catch (err) {
+        alert("Не удалось подключиться к Firebase.");
+      }
+      render();
+    }
+
+    function openCloudModal() {
+      document.getElementById("firebaseUrlInput").value = firebaseUrl;
+      document.getElementById("cloudModal").classList.add("open");
+    }
+    function closeCloudModal() {
+      document.getElementById("cloudModal").classList.remove("open");
+    }
+    function saveCloudUrl() {
+      const val = document.getElementById("firebaseUrlInput").value.trim();
+      if (!val) return;
+      firebaseUrl = val;
+      localStorage.setItem("mobile_store_firebase_url", firebaseUrl);
+      closeCloudModal();
+      loadFromCloud();
+    }
+    function disconnectCloud() {
+      firebaseUrl = "";
+      localStorage.removeItem("mobile_store_firebase_url");
+      closeCloudModal();
+      loadFromCloud();
+    }
+
+    // --- СЖАТИЕ ИЗОБРАЖЕНИЯ ---
+    function compressImage(file) {
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement("canvas");
+            const max = 200;
+            const scale = Math.min(max / img.width, max / img.height, 1);
+            canvas.width = img.width * scale;
+            canvas.height = img.height * scale;
+            canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+            resolve(canvas.toDataURL("image/jpeg", 0.72));
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    // --- ОТРИСОВКА ТАБЛИЦ ---
+    function render() {
+      const q = document.getElementById("search").value.toLowerCase().trim();
+      const allDevices = Object.values(state.devices);
+      const inStockDevices = allDevices.filter(d => d.status === "in");
+      const soldCount = allDevices.filter(d => d.status === "sold").length;
+
+      const stockValue = inStockDevices.reduce((sum, d) => sum + Number(d.buyPrice || 0), 0);
+      const totalProfit = state.logs.reduce((sum, l) => sum + Number(l.profit || 0), 0);
+
+      document.getElementById("sInStock").textContent = `${inStockDevices.length} шт.`;
+      document.getElementById("sSold").textContent = `${soldCount} шт.`;
+      document.getElementById("sStockValue").textContent = formatNum(stockValue);
+      document.getElementById("sProfit").textContent = formatNum(totalProfit);
+
+      const filtered = inStockDevices.filter(d =>
+        d.imei.includes(q) ||
+        d.model.toLowerCase().includes(q) ||
+        d.storage.toLowerCase().includes(q) ||
+        (d.colorCond && d.colorCond.toLowerCase().includes(q))
+      );
+
+      document.getElementById("stockTable").innerHTML = filtered.length
+        ? filtered.map(d => {
+            const img = d.image ? `<img src="${d.image}" class="thumb">` : "";
+            const subInfo = d.colorCond ? ` • <small style="color:var(--muted);">${d.colorCond}</small>` : "";
+            return `
+              <tr>
+                <td>
+                  <div style="display:flex;align-items:center;">
+                    ${img}
+                    <div>
+                      <strong>${d.model}</strong>${subInfo}
+                      <span class="imei-text">IMEI: ${d.imei}</span>
+                    </div>
+                  </div>
+                </td>
+                <td><span class="badge gb-badge">${d.storage}</span></td>
+                <td>
+                  <small style="color:var(--muted);">Закупка: ${formatNum(d.buyPrice)}</small><br>
+                  Продажа: <strong>${formatNum(d.sellPrice)}</strong>
+                </td>
+                <td class="action-cell">
+                  <button class="btn-sell-quick" onclick="quickSell('${d.imei}')">Продать</button>
+                  <button class="btn-del" onclick="deleteDevice('${d.imei}')">Удалить</button>
+                </td>
+              </tr>
+            `;
+          }).join("")
+        : `<tr><td colspan="4" style="text-align:center;color:var(--muted);">На складе подходящих телефонов не найдено</td></tr>`;
+
+      document.getElementById("logTable").innerHTML = state.logs.length
+        ? state.logs.slice(0, 50).map(l => `
+            <tr>
+              <td><small>${l.date}</small></td>
+              <td>
+                <strong>${l.model}</strong> <span class="badge gb-badge">${l.storage}</span>
+                <span class="imei-text">IMEI: ${l.imei}</span>
+              </td>
+              <td><span class="badge ${l.type}">${l.type === "in" ? "Приход" : "Продано"}</span></td>
+              <td>${l.type === "out" ? `<strong style="color:var(--green);">+${formatNum(l.profit)}</strong>` : "-"}</td>
+            </tr>
+          `).join("")
+        : `<tr><td colspan="4" style="text-align:center;color:var(--muted);">История операций пуста</td></tr>`;
+    }
+
+    function quickSell(imei) {
+      handleImeiLookup(imei);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    async function deleteDevice(imei) {
+      if (!confirm(`Удалить телефон с IMEI: ${imei} из базы?`)) return;
+      delete state.devices[imei];
+      await syncAll();
+      render();
+    }
+
+    // --- СОХРАНЕНИЕ ФОРМЫ ---
+    document.getElementById("form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const imei = document.getElementById("imei").value.replace(/\D/g, "");
+      const model = document.getElementById("model").value.trim();
+      const storage = document.getElementById("storage").value.trim();
+      const colorCond = document.getElementById("colorCond").value.trim();
+      const buyPrice = parseFloat(document.getElementById("buyPrice").value) || 0;
+      const sellPrice = parseFloat(document.getElementById("sellPrice").value) || 0;
+      const type = document.getElementById("type").value;
+      const file = document.getElementById("imgInput").files[0];
+
+      if (imei.length < 8) {
+        alert("Введите корректный номер IMEI (минимум 8–15 цифр)!");
+        return;
+      }
+
+      const existing = state.devices[imei];
+
+      if (type === "in" && existing && existing.status === "in") {
+        alert("Телефон с таким IMEI уже числится на складе!");
+        return;
+      }
+
+      if (type === "out" && (!existing || existing.status !== "in")) {
+        alert("Этот IMEI не найден на складе или уже продан!");
+        return;
+      }
+
+      const image = file ? await compressImage(file) : (existing ? existing.image : "");
+      const profit = type === "out" ? (sellPrice - buyPrice) : 0;
+
+      const tac = imei.slice(0, 8);
+      state.tacCache[tac] = { model, storage, buyPrice, sellPrice };
+
+      state.devices[imei] = {
+        imei,
+        model,
+        storage,
+        colorCond,
+        buyPrice,
+        sellPrice,
+        image,
+        status: type === "in" ? "in" : "sold"
+      };
+
+      state.logs.unshift({
+        date: new Date().toLocaleString("ru-RU"),
+        imei,
+        model,
+        storage,
+        type,
+        profit
+      });
+
+      e.target.reset();
+      document.getElementById("imeiStatus").className = "imei-status";
+      await syncAll();
+      render();
+    });
+
+    document.getElementById("search").addEventListener("input", render);
+
+    // --- ЭКСПОРТ В EXCEL (CSV) ---
+    function exportCSV() {
+      let csv = "\uFEFFДата,IMEI,Модель,Память,Операция,Чистая прибыль\n";
+      state.logs.forEach(l => {
+        csv += `"${l.date}","'${l.imei}","${l.model}","${l.storage}","${l.type === 'in' ? 'Приход' : 'Продано'}",${l.profit || 0}\n`;
+      });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
+      a.download = "otchet-imei-sklad.csv";
+      a.click();
+    }
+
+    setInterval(() => { if (firebaseUrl) loadFromCloud(); }, 15000);
+    loadFromCloud();
+  </script>
+</body>
+</html>
